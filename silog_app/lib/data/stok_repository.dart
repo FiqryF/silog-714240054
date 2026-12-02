@@ -33,6 +33,46 @@ class StokRepository {
     return _store.add(db, stok.toMap());
   }
 
+  Future<void> tambahDariPindai(
+    String kodeGudang,
+    Map<String, String> barangTerpindai,
+  ) async {
+    final db = await _database;
+    await db.transaction((transaksi) async {
+      for (final barang in barangTerpindai.entries) {
+        final rekaman = await _store.findFirst(
+          transaksi,
+          finder: Finder(
+            filter: Filter.and([
+              Filter.equals('kodeGudang', kodeGudang),
+              Filter.matchesRegExp(
+                'kodeBarang',
+                RegExp('^${RegExp.escape(barang.key)}\$', caseSensitive: false),
+              ),
+            ]),
+          ),
+        );
+
+        if (rekaman == null) {
+          final stok = Stok(
+            kodeBarang: barang.key,
+            namaBarang: barang.value,
+            kodeGudang: kodeGudang,
+            jumlah: 1,
+            diperbaruiPada: DateTime.now(),
+          );
+          await _store.add(transaksi, stok.toMap());
+        } else {
+          final stok = Stok.fromMap(rekaman.key, rekaman.value);
+          await rekaman.ref.update(
+            transaksi,
+            stok.salinDengan(jumlah: stok.jumlah + 1).toMap(),
+          );
+        }
+      }
+    });
+  }
+
   Future<List<Stok>> ambilSemua({
     String? kodeGudang,
     String? namaBarang,

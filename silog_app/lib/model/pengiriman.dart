@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'barang.dart';
 import 'gudang.dart';
 import 'pelanggan.dart';
@@ -12,6 +14,8 @@ class Pengiriman {
   final DateTime tanggalKirim;
 
   String _status;
+  ({double latitude, double longitude, double ketelitian})? lokasiTerima;
+  Uint8List? fotoBuktiTerima;
 
   Pengiriman({
     required this.resi,

@@ -1,7 +1,10 @@
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../data/layanan_lokasi.dart';
 import '../model/pengiriman.dart';
+import 'peta_armada_page.dart';
 
 String formatRupiah(double nilai) {
   final angka = nilai.toStringAsFixed(0);
@@ -12,14 +15,82 @@ String formatRupiah(double nilai) {
   )}';
 }
 
-class DetailPengirimanPage
-    extends StatelessWidget {
+class DetailPengirimanPage extends StatefulWidget {
   final Pengiriman pengiriman;
 
   const DetailPengirimanPage({
     super.key,
     required this.pengiriman,
   });
+
+  @override
+  State<DetailPengirimanPage> createState() => _DetailPengirimanPageState();
+}
+
+class _DetailPengirimanPageState extends State<DetailPengirimanPage> {
+  Pengiriman get pengiriman => widget.pengiriman;
+  final _kunciPeta = GlobalKey();
+  bool _mencatatLokasi = false;
+  bool _mengambilFoto = false;
+
+  Future<void> _tandaiDiterima() async {
+    if (_mencatatLokasi || pengiriman.status == 'Diterima') return;
+    setState(() => _mencatatLokasi = true);
+    try {
+      final posisi = await LayananLokasi().posisiSekarang();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      setState(() {
+        pengiriman.ubahStatus('Diterima');
+        pengiriman.lokasiTerima = (
+          latitude: posisi.latitude,
+          longitude: posisi.longitude,
+          ketelitian: posisi.accuracy,
+        );
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final konteksPeta = _kunciPeta.currentContext;
+        if (!mounted || konteksPeta == null) return;
+        Scrollable.ensureVisible(
+          konteksPeta,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.12,
+        );
+      });
+    } on LokasiDitolak catch (error) {
+      _tampilkanPesan(error.pesan);
+    } catch (_) {
+      _tampilkanPesan('Lokasi gagal dibaca. Coba lagi untuk menandai diterima.');
+    } finally {
+      if (mounted) setState(() => _mencatatLokasi = false);
+    }
+  }
+
+  Future<void> _ambilFotoBukti() async {
+    if (_mengambilFoto) return;
+    setState(() => _mengambilFoto = true);
+    try {
+      final foto = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+      );
+      if (!mounted || foto == null) return;
+      final bytes = await foto.readAsBytes();
+      if (!mounted) return;
+      setState(() => pengiriman.fotoBuktiTerima = bytes);
+    } catch (_) {
+      _tampilkanPesan('Foto gagal diambil. Periksa izin dan ketersediaan kamera.');
+    } finally {
+      if (mounted) setState(() => _mengambilFoto = false);
+    }
+  }
+
+  void _tampilkanPesan(String pesan) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+  }
 
   Future<void> _konfirmasiHapus(
     BuildContext context,
@@ -177,6 +248,8 @@ class DetailPengirimanPage
   Widget build(BuildContext context) {
     final tgl = pengiriman.tanggalKirim;
     final skema = Theme.of(context).colorScheme;
+    final lokasiTerima = pengiriman.lokasiTerima;
+    final fotoBukti = pengiriman.fotoBuktiTerima;
 
     return Scaffold(
       appBar: AppBar(
@@ -336,6 +409,48 @@ class DetailPengirimanPage
                 ),
 
                 const SizedBox(height: 24),
+
+                if (pengiriman.status != 'Diterima')
+                  OutlinedButton.icon(
+                    onPressed: _mencatatLokasi ? null : _tandaiDiterima,
+                    icon: const Icon(Icons.location_on_outlined),
+                    label: Text(
+                      _mencatatLokasi ? 'Membaca lokasi...' : 'Tandai Diterima',
+                    ),
+                  ),
+                if (lokasiTerima != null) ...[
+                  _baris(
+                    context,
+                    'Lokasi Serah Terima',
+                    '${lokasiTerima.latitude.toStringAsFixed(6)}, '
+                    '${lokasiTerima.longitude.toStringAsFixed(6)}\n'
+                    'Ketelitian: ${lokasiTerima.ketelitian.toStringAsFixed(0)} meter',
+                  ),
+                  PetaSerahTerima(
+                    key: _kunciPeta,
+                    latitude: lokasiTerima.latitude,
+                    longitude: lokasiTerima.longitude,
+                    resi: pengiriman.resi,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (fotoBukti != null) ...[
+                  Image.memory(
+                    fotoBukti,
+                    height: 200,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Foto bukti serah terima',
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Text('Pratinjau foto tidak dapat ditampilkan.'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _mengambilFoto ? null : _ambilFotoBukti,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: Text(fotoBukti == null ? 'Ambil Foto Bukti' : 'Ganti Foto Bukti'),
+                ),
+                const SizedBox(height: 12),
 
                 OutlinedButton.icon(
                   onPressed: () {

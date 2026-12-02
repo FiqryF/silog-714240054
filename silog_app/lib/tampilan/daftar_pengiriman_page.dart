@@ -2,11 +2,14 @@
 import 'package:flutter/material.dart';
 
 import '../data/data_contoh.dart';
+import '../data/preferensi.dart';
 import '../model/pengiriman.dart';
 import '../widget/kartu_pengiriman.dart';
 import 'detail_pengiriman_page.dart';
 import 'form_pengiriman_page.dart';
 import 'order_page.dart';
+import 'peta_armada_page.dart';
+import 'pindai_page.dart';
 import 'stok_page.dart';
 
 class DaftarPengirimanPage extends StatefulWidget {
@@ -93,6 +96,7 @@ class _DaftarPengirimanPageState
   Future<void> _bukaDetail(
     Pengiriman pengiriman,
   ) async {
+    final statusAwal = pengiriman.status;
     final dihapus = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
@@ -102,7 +106,11 @@ class _DaftarPengirimanPageState
       ),
     );
 
-    if (!mounted || dihapus != true) return;
+    if (!mounted) return;
+    if (dihapus != true) {
+      if (pengiriman.status != statusAwal) setState(() {});
+      return;
+    }
 
     setState(() {
       _daftar.removeWhere(
@@ -119,6 +127,22 @@ class _DaftarPengirimanPageState
     );
   }
 
+  Future<void> _bukaPemindai() async {
+    try {
+      final gudang = await Preferensi().ambilGudangTerakhir();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => PindaiPage(kodeGudang: gudang)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gudang aktif gagal dimuat')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
@@ -130,6 +154,32 @@ class _DaftarPengirimanPageState
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Daftar Pengiriman'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: _bukaPemindai,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Pindai Barang'),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PetaArmadaPage(daftarPengiriman: _daftar),
+                      ),
+                    ),
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('Posisi Armada'),
+                  ),
+                ),
+              ],
+            ),
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.cloud_outlined),
